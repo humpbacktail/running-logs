@@ -306,9 +306,9 @@ def generate_stats_json(agg=None):
             item["total_km"] = round_km(Decimal(str(pre_log.get(name, 0))) + v["km"])
         shoe_list.append(item)
 
-    # 日別（月内グラフ用・直近3ヶ月分だけ。{"YYYY-MM": [{"day":1,"km":6.1}, ...]}）
+    # 日別（月内グラフ用・全月分。stats.html で過去の月も辿れるように。{"YYYY-MM": [{"day":1,"km":6.1}, ...]}）
     daily_by_month = {}
-    for mk in sorted(monthly.keys(), reverse=True)[:3]:
+    for mk in sorted(monthly.keys(), reverse=True):
         daily_by_month[mk] = [
             {"day": day, "km": round_km(v)}
             for day, v in sorted(daily[mk].items())
