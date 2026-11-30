@@ -149,6 +149,24 @@ title: Stats — MASA Running Logs
     margin-bottom: 1.5rem;
     box-shadow: 0 4px 16px rgba(37,99,235,0.25);
   }
+  .month-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+  }
+  .month-nav button {
+    background: rgba(255,255,255,0.15);
+    border: none;
+    color: #fff;
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 50%;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  .month-nav button:disabled { opacity: 0.2; cursor: default; }
+  .month-nav .month-hero-label { margin-bottom: 0; }
   .month-hero-label {
     font-family: 'Space Mono', monospace;
     font-size: 0.7rem;
@@ -429,7 +447,11 @@ title: Stats — MASA Running Logs
     </div>
 
     <div class="month-hero">
-      <div class="month-hero-label" id="hero-label">今月の走行距離</div>
+      <div class="month-nav">
+        <button type="button" id="month-prev" aria-label="前の月">◀</button>
+        <div class="month-hero-label" id="hero-label">今月の走行距離</div>
+        <button type="button" id="month-next" aria-label="次の月">▶</button>
+      </div>
       <div class="month-hero-value"><span id="hero-km">—</span><span class="month-hero-unit"> KM</span></div>
       <div class="month-hero-sub" id="hero-sub">—</div>
     </div>
@@ -534,13 +556,6 @@ title: Stats — MASA Running Logs
   document.getElementById('this-week-km').innerHTML  = (thisWeekData  ? thisWeekData.km.toFixed(1)  : '0.0') + '<span class="card-unit"> km</span>';
   document.getElementById('total-runs').innerHTML    = totalRuns + '<span class="card-unit"> runs</span>';
 
-  // --- 今月ヒーロー ---
-  document.getElementById('hero-label').textContent = `${today.getFullYear()}年${today.getMonth()+1}月`;
-  document.getElementById('hero-km').textContent    = thisMonthData ? thisMonthData.km.toFixed(1) : '0.0';
-  document.getElementById('hero-sub').textContent   = thisMonthData
-    ? `${thisMonthData.count}ラン · 平均 ${thisMonthData.pace}`
-    : '今月はまだ記録なし';
-
   // Chart.js 共通設定
   Chart.defaults.font.family = "'Space Mono', monospace";
   Chart.defaults.color = '#64748b';
@@ -565,36 +580,61 @@ title: Stats — MASA Running Logs
     }
   });
 
-  // --- 今月の日別グラフ（Nikeの「月」タブ相当・横軸=日） ---
-  const [hmY, hmMo] = thisMonthKey.split('-').map(Number);
-  const daysInMonth = new Date(hmY, hmMo, 0).getDate();
-  const dailyArr = (stats.daily_by_month && stats.daily_by_month[thisMonthKey]) || [];
-  const dailyMap = {};
-  dailyArr.forEach(e => { dailyMap[e.day] = e.km; });
-  const dailyLabels = [], dailyValues = [];
-  for (let dd = 1; dd <= daysInMonth; dd++) { dailyLabels.push(dd); dailyValues.push(dailyMap[dd] || 0); }
-  const todayDate = today.getDate();
-  document.getElementById('daily-chart-title').textContent = `今月の日別 (km) — ${hmMo}月`;
-  new Chart(document.getElementById('daily-chart'), {
-    type: 'bar',
-    data: {
-      labels: dailyLabels,
-      datasets: [{
-        label: '日別距離',
-        data: dailyValues,
-        backgroundColor: dailyLabels.map(d => d === todayDate ? '#2563eb' : 'rgba(96,165,250,0.6)'),
-        borderRadius: 4,
-        borderSkipped: false,
-      }]
-    },
-    options: {
-      ...chartOpts('日別距離', '#3b82f6'),
-      scales: {
-        x: { grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
-        y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { font: { size: 10 }, callback: v => v + ' km' } }
+  // --- 月ヒーロー＋日別グラフ（◀▶ で過去の月も辿れる） ---
+  const monthKeys = stats.monthly.map(m => m.month).sort();  // 古い順
+  if (!monthKeys.includes(thisMonthKey)) monthKeys.push(thisMonthKey);
+  let selIdx = monthKeys.indexOf(thisMonthKey);
+  let dailyChart = null;
+
+  function renderMonth() {
+    const key = monthKeys[selIdx];
+    const isThisMonth = key === thisMonthKey;
+    const [y, mo] = key.split('-').map(Number);
+    const md = stats.monthly.find(m => m.month === key);
+
+    document.getElementById('hero-label').textContent = `${y}年${mo}月`;
+    document.getElementById('hero-km').textContent    = md ? md.km.toFixed(1) : '0.0';
+    document.getElementById('hero-sub').textContent   = md
+      ? `${md.count}ラン · 平均 ${md.pace}`
+      : (isThisMonth ? '今月はまだ記録なし' : '記録なし');
+    document.getElementById('month-prev').disabled = selIdx === 0;
+    document.getElementById('month-next').disabled = selIdx === monthKeys.length - 1;
+
+    const daysInMonth = new Date(y, mo, 0).getDate();
+    const dailyArr = (stats.daily_by_month && stats.daily_by_month[key]) || [];
+    const dailyMap = {};
+    dailyArr.forEach(e => { dailyMap[e.day] = e.km; });
+    const dailyLabels = [], dailyValues = [];
+    for (let dd = 1; dd <= daysInMonth; dd++) { dailyLabels.push(dd); dailyValues.push(dailyMap[dd] || 0); }
+    const todayDate = isThisMonth ? today.getDate() : -1;
+    document.getElementById('daily-chart-title').textContent =
+      `${isThisMonth ? '今月' : y + '年' + mo + '月'}の日別 (km)`;
+
+    if (dailyChart) dailyChart.destroy();
+    dailyChart = new Chart(document.getElementById('daily-chart'), {
+      type: 'bar',
+      data: {
+        labels: dailyLabels,
+        datasets: [{
+          label: '日別距離',
+          data: dailyValues,
+          backgroundColor: dailyLabels.map(d => d === todayDate ? '#2563eb' : 'rgba(96,165,250,0.6)'),
+          borderRadius: 4,
+          borderSkipped: false,
+        }]
+      },
+      options: {
+        ...chartOpts('日別距離', '#3b82f6'),
+        scales: {
+          x: { grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+          y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { font: { size: 10 }, callback: v => v + ' km' } }
+        }
       }
-    }
-  });
+    });
+  }
+  document.getElementById('month-prev').addEventListener('click', () => { if (selIdx > 0) { selIdx--; renderMonth(); } });
+  document.getElementById('month-next').addEventListener('click', () => { if (selIdx < monthKeys.length - 1) { selIdx++; renderMonth(); } });
+  renderMonth();
 
   // --- 月別の推移グラフ（古い順） ---
   const monthlyData = [...stats.monthly].reverse();
@@ -616,7 +656,18 @@ title: Stats — MASA Running Logs
         borderSkipped: false,
       }]
     },
-    options: chartOpts('月間距離', '#3b82f6')
+    options: {
+      ...chartOpts('月間距離', '#3b82f6'),
+      // 棒をタップするとその月の日別を上に表示
+      onClick: (evt, els) => {
+        if (!els.length) return;
+        const idx = monthKeys.indexOf(monthlyData[els[0].index].month);
+        if (idx < 0) return;
+        selIdx = idx;
+        renderMonth();
+        document.querySelector('.month-hero').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
   });
 
   // --- 週間グラフ（直近12週、古い順） ---
