@@ -16,11 +16,12 @@ TIME_RE = re.compile(r"時間:\s*([0-9]{1,2}:[0-5][0-9](?::[0-5][0-9])?)")
 DIST_RE = re.compile(r"距離:\s*([0-9]+(?:\.[0-9]+)?)\s*km", re.IGNORECASE)
 
 # 距離カテゴリの定義
+# ベストは最短タイムで選ぶので、min は種目の距離を下回らせない（4.1km のランが 5km ベストになるのを防ぐ）
 DISTANCE_CATEGORIES = [
-    {"label": "フルマラソン 🏅", "min": 40.0, "max": 43.0},
+    {"label": "フルマラソン 🏅", "min": 42.0, "max": 43.0},
     {"label": "ハーフマラソン 🥈", "min": 21.0, "max": 23.0},
-    {"label": "10km 🥉",          "min": 9.0,  "max": 11.0},
-    {"label": "5km ⭐",            "min": 4.0,  "max": 6.0},
+    {"label": "10km 🥉",          "min": 10.0, "max": 11.0},
+    {"label": "5km ⭐",            "min": 5.0,  "max": 6.0},
 ]
 
 def parse_log_file(filepath):

@@ -138,6 +138,19 @@ class StatsTest(unittest.TestCase):
         self.assertEqual(shoes["テストシューズ"]["km"], 27.4)
         self.assertEqual(shoes["テストシューズ"]["total_km"], 380.9)
 
+    def test_best_records_ignore_runs_short_of_distance(self):
+        # 最短タイムで選ぶので、距離が足りないランを入れるとそれがベストになってしまう
+        runs = {"2026-08-10-01.md": ("4.10km", "0:19:37"), "2026-08-11-01.md": ("5.33km", "0:26:01"),
+                "2026-08-12-01.md": ("9.13km", "0:40:00"), "2026-08-13-01.md": ("40.5km", "4:00:00")}
+        for name, (km, time) in runs.items():
+            with open(os.path.join(self.logs, name), "w", encoding="utf-8") as f:
+                f.write(log(km, time))
+        best = ums.generate_best_records_markdown()
+        self.assertIn('<div class="record-time">26:01</div>', best)
+        self.assertIn('<div class="record-time">59:59</div>', best)  # setUp の 10.1km
+        for short in ("19:37", "40:00", "4:00:00"):
+            self.assertNotIn(f'<div class="record-time">{short}</div>', best)
+
     def test_idempotent(self):
         first = self.run_all()
         second = self.run_all()
