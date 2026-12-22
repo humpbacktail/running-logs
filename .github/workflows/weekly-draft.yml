@@ -89,18 +89,20 @@ jobs:
           except Exception as e:
               print(f"コーチのメモ読み込みスキップ: {e}")
 
-          # 今週のコーチとの対話（coach-botが日曜Cronで conversations/<日曜日付>.md に書き出す）
+          # 今週のコーチとの対話。体重・血圧や予定も入るので公開リポジトリには置かず、
+          # コーチbotの合言葉付き窓口 /conversation から読む（2026-12-23）。読めなければスキップ（下書き生成は止めない）
           conv_ctx = ""
-          conv_path = f"conversations/{end_str}.md"
           try:
-              with open(conv_path, encoding="utf-8") as cf:
-                  conv_body = cf.read()
+              import urllib.request
+              req = urllib.request.Request(f"https://masa-coach-bot.humpbacktail.workers.dev/conversation?date={end_str}",
+                                           headers={"Authorization": f"Bearer {os.environ.get('COACH_MEMOS_TOKEN', '')}",
+                                                    "User-Agent": "running-logs-weekly-draft"})
+              with urllib.request.urlopen(req, timeout=20) as res:
+                  conv_body = res.read().decode("utf-8")
               conv_ctx = f"\n\n## 今週のコーチとの対話\n以下はMasaとコーチbotの実際のやり取り。記事の「対話」「気づき」として自然に織り込んでよい（そのまま引用せず咀嚼する）。\n{conv_body}\n"
-              print(f"✅ 対話ログを読み込み: {conv_path}")
-          except FileNotFoundError:
-              print(f"（対話ログなし: {conv_path} — スキップ）")
+              print(f"✅ 対話ログを読み込み: {end_str}")
           except Exception as e:
-              print(f"{conv_path}読み込みスキップ: {e}")
+              print(f"対話ログ読み込みスキップ（404なら会話なし）: {e}")
 
           # Claude API で下書き生成
           client = anthropic.Anthropic()
