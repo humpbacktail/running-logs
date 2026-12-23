@@ -29,9 +29,12 @@ jobs:
         run: |
           python - <<'EOF'
           import os
+          import sys
           import glob
           from datetime import datetime, timedelta
           import anthropic
+          sys.path.insert(0, "scripts")
+          import weekly_facts
 
           # 前週の月〜日を計算
           today = datetime.utcnow() + timedelta(hours=9)  # JST
@@ -53,6 +56,11 @@ jobs:
           if not logs:
               print("⚠️ 対象期間のログが見つかりませんでした。スキップします。")
               exit(0)
+
+          # 日数・合計・曜日はAIに数えさせず、先に計算して渡す（2026-12-23）
+          facts = weekly_facts.week_facts(last_sunday.date())
+          facts_ctx = weekly_facts.facts_text(facts)
+          print(facts_ctx)
 
           # 生成ルールを読み込む
           with open("weekly-summary-prompt.md", encoding="utf-8") as f:
@@ -120,6 +128,8 @@ jobs:
           ## 対象期間
           {start_str}（月）〜 {end_str}（日）
 
+          {facts_ctx}
+
           ## ランログ
           {logs}
 
@@ -129,6 +139,10 @@ jobs:
           )
 
           draft = message.content[0].text
+
+          # 数字と曜日を計算結果と照合し、違っていたら直す
+          draft, notes = weekly_facts.fix_draft(draft, facts)
+          print("\n".join(notes) or "✅ 数字と曜日はすべて一致")
 
           # drafts/YYYY-MM-DD.md に保存（日曜日付）
           output_path = f"drafts/{end_str}.md"
