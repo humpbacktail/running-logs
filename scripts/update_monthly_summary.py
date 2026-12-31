@@ -91,6 +91,8 @@ def aggregate_runs(runs):
                                   "monday": None, "sunday": None,
                                   "longest_km": Decimal(0), "longest_file": None})
     shoes = defaultdict(lambda: {"km": Decimal(0), "count": 0})
+    yearly = defaultdict(lambda: {"km": Decimal(0), "sec": 0, "count": 0, "pace_km": Decimal(0),
+                                  "longest_km": Decimal(0), "longest_file": None})
     daily = defaultdict(lambda: defaultdict(Decimal))  # "YYYY-MM" -> {日(int): km}
 
     for r in runs:
@@ -100,6 +102,11 @@ def aggregate_runs(runs):
         timed_km = r["km"] if r["sec"] > 0 else Decimal(0)
         mo["km"] += r["km"]; mo["sec"] += r["sec"]; mo["count"] += 1; mo["pace_km"] += timed_km
         daily[mkey][d.day] += r["km"]
+
+        ye = yearly[str(d.year)]
+        ye["km"] += r["km"]; ye["sec"] += r["sec"]; ye["count"] += 1; ye["pace_km"] += timed_km
+        if r["km"] > ye["longest_km"]:
+            ye["longest_km"], ye["longest_file"] = r["km"], r["fname"]
 
         iy, iw, wd = d.isocalendar()
         w = weekly[f"{iy}-W{iw:02d}"]
@@ -113,7 +120,7 @@ def aggregate_runs(runs):
         shoes[r["shoe"]]["km"] += r["km"]
         shoes[r["shoe"]]["count"] += 1
 
-    return {"monthly": monthly, "weekly": weekly, "shoes": shoes, "daily": daily}
+    return {"monthly": monthly, "weekly": weekly, "shoes": shoes, "daily": daily, "yearly": yearly}
 
 
 def generate_summary_markdown(agg=None):
@@ -279,6 +286,13 @@ def generate_stats_json(agg=None):
         for k, v in sorted(monthly.items(), reverse=True)
     ]
 
+    # 年間リスト（新しい順）
+    yearly_list = [
+        {"year": k, "km": round_km(v["km"]), "count": v["count"], "pace": format_pace(v["sec"], v["pace_km"]),
+         "sec": v["sec"], "longest_km": round_km(v["longest_km"]), "longest_log": v["longest_file"].replace(".md", "")}
+        for k, v in sorted(agg["yearly"].items(), reverse=True)
+    ]
+
     # 週間リスト（新しい順、直近26週まで）
     weekly_list = [
         {"week": k, "monday": v["monday"].strftime("%Y-%m-%d"), "sunday": v["sunday"].strftime("%Y-%m-%d"),
@@ -317,6 +331,7 @@ def generate_stats_json(agg=None):
 
     stats = {
         "generated_at": date.today().strftime("%Y-%m-%d"),
+        "yearly": yearly_list,
         "monthly": monthly_list,
         "weekly": weekly_list,
         "shoes": shoe_list,

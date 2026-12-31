@@ -193,6 +193,14 @@ title: Stats — MASA Running Logs
     margin-top: 0.6rem;
   }
 
+  .month-hero-sub a { color: #fff; }
+  .year-facts {
+    margin-top: 1rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid rgba(255,255,255,0.25);
+    font-size: 0.85rem;
+    line-height: 1.9;
+  }
   /* ---- Chart Container ---- */
   .chart-wrap {
     background: #fff;
@@ -379,6 +387,7 @@ title: Stats — MASA Running Logs
   }
 
   @media (max-width: 600px) {
+    #year-section .month-hero-value { font-size: 2.8rem; white-space: nowrap; }
     .summary-cards { grid-template-columns: repeat(2, 1fr); }
     .mini-stats-grid { grid-template-columns: 1fr 1fr; }
     .stats-hero { padding: 2.5rem 1.25rem 5rem; }
@@ -459,6 +468,30 @@ title: Stats — MASA Running Logs
     <div class="chart-wrap">
       <div class="chart-title" id="daily-chart-title">今月の日別 (km)</div>
       <canvas id="daily-chart" height="200"></canvas>
+    </div>
+
+    <!-- 年間の走行距離 -->
+    <div id="year-section" style="display:none">
+      <div class="section-header">
+        <h2>🏁 年間の走行距離</h2>
+        <div class="section-sub">// Yearly Review</div>
+      </div>
+
+      <div class="month-hero">
+        <div class="month-nav">
+          <button type="button" id="year-prev" aria-label="前の年">◀</button>
+          <div class="month-hero-label" id="year-label">—</div>
+          <button type="button" id="year-next" aria-label="次の年">▶</button>
+        </div>
+        <div class="month-hero-value"><span id="year-km">—</span><span class="month-hero-unit"> KM</span></div>
+        <div class="month-hero-sub" id="year-sub">—</div>
+        <div class="month-hero-sub year-facts" id="year-facts"></div>
+      </div>
+
+      <div class="chart-wrap">
+        <div class="chart-title" id="year-chart-title">月別 (km)</div>
+        <canvas id="year-chart" height="200"></canvas>
+      </div>
     </div>
 
     <!-- 月別の推移 -->
@@ -636,6 +669,69 @@ title: Stats — MASA Running Logs
   document.getElementById('month-next').addEventListener('click', () => { if (selIdx < monthKeys.length - 1) { selIdx++; renderMonth(); } });
   renderMonth();
 
+  // 指定した月を上の「月」の欄に表示する
+  function showMonth(key) {
+    const idx = monthKeys.indexOf(key);
+    if (idx < 0) return;
+    selIdx = idx;
+    renderMonth();
+    document.querySelector('.month-hero').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // --- 年間（◀▶ で年を切り替え。最初は記録がある一番新しい年） ---
+  const years = [...(stats.yearly || [])].reverse();  // 古い順
+  let yearIdx = years.length - 1;
+  let yearChart = null;
+
+  function renderYear() {
+    const yd = years[yearIdx];
+    const months = stats.monthly.filter(m => m.month.startsWith(yd.year + '-'));
+    const best = months.reduce((a, b) => (b.km > a.km ? b : a));
+    // 記録を取り始めた年は、何月からの数字かを添える
+    const firstMonth = Math.min(...months.map(m => Number(m.month.slice(5))));
+    const since = yearIdx === 0 && firstMonth > 1 ? `（${firstMonth}月〜）` : '';
+    const hours = Math.floor(yd.sec / 3600), mins = Math.floor((yd.sec % 3600) / 60);
+    const [, lm, ld] = yd.longest_log.split('-').map(Number);
+
+    document.getElementById('year-label').textContent = `${yd.year}年${since}`;
+    document.getElementById('year-km').textContent = yd.km.toLocaleString('ja-JP', { minimumFractionDigits: 1 });
+    document.getElementById('year-sub').innerHTML =
+      `${yd.count}ラン · 平均 ${yd.pace}<br>${hours}時間${mins}分`;
+    document.getElementById('year-facts').innerHTML =
+      `一番走った月：${Number(best.month.slice(5))}月 ${best.km.toFixed(1)} km<br>` +
+      `最長ラン：<a href="/running-logs/logs/${yd.longest_log}.html">${lm}/${ld} ${yd.longest_km.toFixed(1)} km</a>`;
+    document.getElementById('year-prev').disabled = yearIdx === 0;
+    document.getElementById('year-next').disabled = yearIdx === years.length - 1;
+    document.getElementById('year-chart-title').textContent = `${yd.year}年の月別 (km)・タップでその月へ`;
+
+    const keys = Array.from({ length: 12 }, (_, i) => `${yd.year}-${String(i + 1).padStart(2, '0')}`);
+    const kmOf = key => (months.find(m => m.month === key) || { km: 0 }).km;
+    if (yearChart) yearChart.destroy();
+    yearChart = new Chart(document.getElementById('year-chart'), {
+      type: 'bar',
+      data: {
+        labels: keys.map((_, i) => i + 1),
+        datasets: [{
+          label: '月間距離',
+          data: keys.map(kmOf),
+          backgroundColor: keys.map(k => k === thisMonthKey ? '#2563eb' : 'rgba(96,165,250,0.6)'),
+          borderRadius: 6,
+          borderSkipped: false,
+        }]
+      },
+      options: {
+        ...chartOpts('月間距離', '#3b82f6'),
+        onClick: (evt, els) => { if (els.length) showMonth(keys[els[0].index]); }
+      }
+    });
+  }
+  if (years.length) {
+    document.getElementById('year-section').style.display = 'block';
+    document.getElementById('year-prev').addEventListener('click', () => { if (yearIdx > 0) { yearIdx--; renderYear(); } });
+    document.getElementById('year-next').addEventListener('click', () => { if (yearIdx < years.length - 1) { yearIdx++; renderYear(); } });
+    renderYear();
+  }
+
   // --- 月別の推移グラフ（古い順） ---
   const monthlyData = [...stats.monthly].reverse();
   new Chart(document.getElementById('monthly-chart'), {
@@ -660,12 +756,7 @@ title: Stats — MASA Running Logs
       ...chartOpts('月間距離', '#3b82f6'),
       // 棒をタップするとその月の日別を上に表示
       onClick: (evt, els) => {
-        if (!els.length) return;
-        const idx = monthKeys.indexOf(monthlyData[els[0].index].month);
-        if (idx < 0) return;
-        selIdx = idx;
-        renderMonth();
-        document.querySelector('.month-hero').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (els.length) showMonth(monthlyData[els[0].index].month);
       }
     }
   });

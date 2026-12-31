@@ -114,6 +114,21 @@ class StatsTest(unittest.TestCase):
         self.assertEqual(line.group(2), m["pace"])
         self.assertEqual(m["km"], 27.6)  # 10.05+10.1+0.15+7.25 = 27.55 → 27.6（四捨五入）
 
+    def test_yearly_splits_by_calendar_year(self):
+        for name, body in {
+            "2025-12-31-01.md": log("5.0km", "0:30:00"),
+            "2027-01-01-01.md": log("6.0km", "0:36:00"),  # ISO週では2026-W53だが年間は2027年
+        }.items():
+            with open(os.path.join(self.logs, name), "w", encoding="utf-8") as f:
+                f.write(body)
+        _, stats = self.run_all()
+        y = {v["year"]: v for v in stats["yearly"]}
+        self.assertEqual(list(y), ["2027", "2026", "2025"])
+        self.assertEqual((y["2025"]["km"], y["2025"]["count"], y["2025"]["sec"]), (5.0, 1, 1800))
+        self.assertEqual((y["2027"]["km"], y["2027"]["count"]), (6.0, 1))
+        self.assertEqual((y["2026"]["km"], y["2026"]["count"]), (27.6, 4))  # 27.55、空欄ログは数えない
+        self.assertEqual((y["2026"]["longest_km"], y["2026"]["longest_log"]), (10.1, "2026-08-02-01"))
+
     def test_pace_uses_unrounded_distance(self):
         # 27.55km / 2:46:30(9990秒) = 362.6秒/km → 6'03"。丸めた27.6kmで割ると 6'02" になってしまう
         _, stats = self.run_all()
